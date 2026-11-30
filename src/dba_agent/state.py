@@ -53,6 +53,8 @@ class Session(BaseModel):
     dbms_choice: DBMSChoice | None = None
     # Stage 4
     design: DatabaseDesign | None = None
+    # Stage 5
+    revision_feedback: str = ""
 
 
 class SessionNotFound(Exception):

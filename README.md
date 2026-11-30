@@ -14,8 +14,11 @@ Database Lab · Shiraz University · Fall 2026
 3. **DBMS selection.** Review the recommendation and its rationale. Accept it or give
    feedback for reconsideration. The accepted decision is saved to `dbms-choice.md`.
 
-After DBMS selection, the session is saved at `design`. Design documentation,
-revisions, and SQL generation are planned stages.
+4. **Design.** Generate the conceptual model, logical schema, normalization analysis,
+   and assumptions.
+5. **Review.** Read the design documents and press Enter to approve them or describe
+   changes. The agent regenerates the documents after each revision. Approval saves
+   the session at `sql`, where SQL generation will run once implemented.
 
 ## Installation
 
@@ -65,14 +68,19 @@ output/<session_id>/
   summary.md          Stage 1: structured summary of the description
   requirements.md     Stage 2: numbered requirements (R-01…) + interview transcript
   dbms-choice.md      Stage 3: accepted DBMS recommendation and rationale
+  conceptual-model.md Stage 4: conceptual ER diagram
+  logical-schema.md  Stage 4: tables, keys, and relationships
+  normalization.md   Stage 4: functional dependencies and normal forms
+  assumptions.md     Stage 4: assumptions and ambiguities
 ```
 
 ## Example run
 
 For the PawCare scenario in `examples/test-scenario.md`, start `dba new` and paste
 the initial brief from Part A, followed by `/end` on its own line. Use Part B to
-answer the interview questions. After accepting the DBMS recommendation, run
-`dba status` to confirm that the session reached `design`.
+answer the interview questions. After accepting the DBMS recommendation, review
+the generated design. Once you approve it, run `dba status` to confirm the session
+reached `sql`.
 
 ## Project structure
 
