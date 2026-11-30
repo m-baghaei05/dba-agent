@@ -1,18 +1,21 @@
 # DBA Agent — An LLM-Powered Database Design Assistant
 
-A command-line agent that interviews a user about a system, chooses a relational DBMS,
-produces consistent design documentation (with Mermaid diagrams), supports iterative
-revisions, and generates executable `schema.sql` and `seed.sql` files.
+A command-line agent that summarizes a system brief, interviews the user to gather
+requirements, and recommends a relational DBMS.
 
 Database Lab · Shiraz University · Fall 2026
 
-> 🚧 Work in progress — sections marked *TODO* are filled in as the stages are built.
-
 ## Workflow
 
-`Intake → Interview → DBMS selection → Design documentation → Revision loop → SQL generation`
+1. **Intake.** Review the structured summary of the brief and accept it or enter
+   corrections. The accepted summary is saved to `summary.md`.
+2. **Interview.** Answer questions and follow-ups about the system. The agent saves
+   numbered requirements, assumptions, and the interview transcript to `requirements.md`.
+3. **DBMS selection.** Review the recommendation and its rationale. Accept it or give
+   feedback for reconsideration. The accepted decision is saved to `dbms-choice.md`.
 
-*TODO: short description of each stage and its output files.*
+After DBMS selection, the session is saved at `design`. Design documentation,
+revisions, and SQL generation are planned stages.
 
 ## Installation
 
@@ -42,7 +45,7 @@ dba ping      # one small structured request; logged to output/_ping/llm_calls.j
 ## Usage
 
 ```bash
-dba new --brief-file examples/test-scenario.md   # start a session from a file
+dba new --brief-file path/to/brief.md              # start a session from a brief-only file
 dba new                                          # or type the description (finish with /end)
 dba list                                         # all sessions
 dba status [SESSION_ID]                          # progress of one session (default: latest)
@@ -61,11 +64,15 @@ output/<session_id>/
   llm_calls.jsonl     every LLM call: stage, input, output, attempts, errors, latency
   summary.md          Stage 1: structured summary of the description
   requirements.md     Stage 2: numbered requirements (R-01…) + interview transcript
+  dbms-choice.md      Stage 3: accepted DBMS recommendation and rationale
 ```
 
 ## Example run
 
-*TODO*
+For the PawCare scenario in `examples/test-scenario.md`, start `dba new` and paste
+the initial brief from Part A, followed by `/end` on its own line. Use Part B to
+answer the interview questions. After accepting the DBMS recommendation, run
+`dba status` to confirm that the session reached `design`.
 
 ## Project structure
 
@@ -75,7 +82,7 @@ prompts/        all LLM prompts (Jinja2 templates)
 src/dba_agent/  application code
 tests/          tests (run without any API calls)
 docs/           architecture, report, critique, diagrams
-examples/       test scenario and a complete example run
+examples/       scenarios for trying the CLI
 output/         generated sessions (not committed)
 ```
 
