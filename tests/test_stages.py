@@ -2,10 +2,14 @@
 
 import json
 
+import pytest
+
 from conftest import dbms_json, followup_json, initial_json, requirements_json, summary_json
 
 from dba_agent import orchestrator
-from dba_agent.stages import intake, interview
+from dba_agent.model.schema import DatabaseDesign
+from dba_agent.schemas import DBMSChoice, Requirement
+from dba_agent.stages import design as design_stage, intake, interview
 from dba_agent.state import Stage
 
 N_INITIAL = 7  # initial_json() asks one question per category
@@ -118,8 +122,9 @@ def test_interview_resumes_mid_round(make_ctx):
 
 
 # ---------------------------------------------------------------- orchestrator
-def test_orchestrator_runs_until_unimplemented_stage(make_ctx):
-    design = {
+@pytest.fixture
+def appointment_design():
+    return {
         "tables": [{
             "name": "appointment", "description": "Booked visit",
             "columns": [{"name": "id", "type": "integer", "nullable": False}],
@@ -135,15 +140,19 @@ def test_orchestrator_runs_until_unimplemented_stage(make_ctx):
         }],
         "ambiguities": [],
     }
+
+
+def test_orchestrator_runs_until_unimplemented_stage(make_ctx, appointment_design):
+    design = appointment_design
     invalid = {**design, "normalization": []}
     llm = [summary_json(), initial_json(), followup_json(True, 1), followup_json(True, 0),
            requirements_json(), dbms_json(), json.dumps(invalid), json.dumps(design)]
-    ctx, _ = make_ctx(llm, [""] + ["a"] * (N_INITIAL + 1) + [""])
+    ctx, _ = make_ctx(llm, [""] + ["a"] * (N_INITIAL + 1) + ["", "approve"])
     s = ctx.store.create("A dental clinic.")
     orchestrator.run(ctx, s)
 
     reloaded = ctx.store.load(s.id)
-    assert reloaded.stage == Stage.REVISION
+    assert reloaded.stage == Stage.SQL
     assert reloaded.design.tables[0].name == "appointment"
     assert "erDiagram" in (ctx.store.dir(s.id) / "conceptual-model.md").read_text()
     assert "flowchart LR" in (ctx.store.dir(s.id) / "logical-schema.md").read_text()
@@ -154,6 +163,59 @@ def test_orchestrator_runs_until_unimplemented_stage(make_ctx):
     assert {"summary.md", "requirements.md", "dbms-choice.md", "session.json"} <= {
         p.name for p in ctx.store.dir(s.id).iterdir()}
     json.loads((ctx.store.dir(s.id) / "session.json").read_text())  # valid JSON on disk
+
+
+def test_revision_validates_and_saves_changes_before_explicit_approval(make_ctx, appointment_design):
+    request = "Add a cancellation reason before I approve."
+    table = appointment_design["tables"][0]
+    revised_design = {
+        **appointment_design,
+        "tables": [{**table, "columns": [*table["columns"], {"name": "cancellation_reason", "type": "text"}]}],
+        "normalization": [{**appointment_design["normalization"][0],
+                           "explanation": "The reason depends on the appointment ID."}],
+    }
+    result = {"design": revised_design, "changes": "Added cancellation_reason to appointment.",
+              "rationale": "The clinic needs to track why visits were cancelled."}
+    invalid = {**result, "design": {**revised_design, "normalization": []}}
+    ctx, backend = make_ctx([json.dumps(invalid), json.dumps(result)], ["", request])
+    session = ctx.store.create("A dental clinic.")
+    session.dbms_choice = DBMSChoice.model_validate_json(dbms_json())
+    session.requirements = [
+        Requirement(id=f"R-{index:02d}", **item)
+        for index, item in enumerate(reversed(json.loads(requirements_json())["items"]), start=1)
+    ]
+    session.design = DatabaseDesign.model_validate(appointment_design)
+    design_stage.run(ctx, session)
+    ctx.save(session)
+    folder = ctx.store.dir(session.id)
+    conceptual = (folder / "conceptual-model.md").read_text(encoding="utf-8")
+
+    with pytest.raises(AssertionError, match="ScriptedIO ran out of answers"):
+        orchestrator.run(ctx, ctx.store.load(session.id))
+
+    saved = ctx.store.load(session.id)
+    assert saved.stage == Stage.REVISION
+    assert saved.design.tables[0].columns[-1].name == "cancellation_reason"
+    assert len(ctx.io.prompts) == 3
+    prompt = backend.calls[0][1]["content"]
+    assert request in prompt and '"name": "appointment"' in prompt
+    assert ctx.llm.logger.records[0]["num_attempts"] == 2
+    assert "one normalization analysis per table" in ctx.llm.logger.records[0]["attempts"][0]["error"]
+    assert "cancellation_reason" in (folder / "logical-schema.md").read_text(encoding="utf-8")
+    assert "reason depends" in (folder / "normalization.md").read_text(encoding="utf-8")
+    assert (folder / "conceptual-model.md").read_text(encoding="utf-8") == conceptual
+    changelog = (folder / "changelog.md").read_text(encoding="utf-8")
+    for entry in (request, result["changes"], result["rationale"], "`logical-schema.md`", "`normalization.md`"):
+        assert entry in changelog
+    assert "conceptual-model.md" not in changelog
+    assert "assumptions.md" not in changelog
+
+    ctx.io.answers.append("approve")
+    orchestrator.run(ctx, saved)
+
+    assert ctx.store.load(session.id).stage == Stage.SQL
+    assert len(backend.calls) == 2
+    assert (folder / "changelog.md").read_text(encoding="utf-8") == changelog
 
 
 def test_table_cells_are_escaped():
