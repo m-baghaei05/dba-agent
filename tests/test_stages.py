@@ -119,14 +119,36 @@ def test_interview_resumes_mid_round(make_ctx):
 
 # ---------------------------------------------------------------- orchestrator
 def test_orchestrator_runs_until_unimplemented_stage(make_ctx):
+    design = {
+        "tables": [{
+            "name": "appointment", "description": "Booked visit",
+            "columns": [{"name": "id", "type": "integer", "nullable": False}],
+            "primary_key": ["id"], "requirement_ids": ["R-05"],
+        }],
+        "normalization": [{
+            "table": "appointment", "functional_dependencies": ["id determines the row"],
+            "normal_form": "3NF", "explanation": "There are no non-key attributes.",
+        }],
+        "assumptions": [{
+            "text": "Remaining details require clarification.",
+            "requirement_ids": ["R-01", "R-02", "R-03", "R-04", "R-06", "R-07"],
+        }],
+        "ambiguities": [],
+    }
+    invalid = {**design, "normalization": []}
     llm = [summary_json(), initial_json(), followup_json(True, 1), followup_json(True, 0),
-           requirements_json(), dbms_json()]
+           requirements_json(), dbms_json(), json.dumps(invalid), json.dumps(design)]
     ctx, _ = make_ctx(llm, [""] + ["a"] * (N_INITIAL + 1) + [""])
     s = ctx.store.create("A dental clinic.")
     orchestrator.run(ctx, s)
 
     reloaded = ctx.store.load(s.id)
-    assert reloaded.stage == Stage.DESIGN
+    assert reloaded.stage == Stage.REVISION
+    assert reloaded.design.tables[0].name == "appointment"
+    assert "erDiagram" in (ctx.store.dir(s.id) / "conceptual-model.md").read_text()
+    assert "flowchart LR" in (ctx.store.dir(s.id) / "logical-schema.md").read_text()
+    assert "3NF" in (ctx.store.dir(s.id) / "normalization.md").read_text()
+    assert "R-07" in (ctx.store.dir(s.id) / "assumptions.md").read_text()
     assert reloaded.dbms_choice.chosen.value == "postgresql"
     assert "not implemented yet" in ctx.io.output[-1]
     assert {"summary.md", "requirements.md", "dbms-choice.md", "session.json"} <= {

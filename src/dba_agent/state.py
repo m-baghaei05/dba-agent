@@ -15,6 +15,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
+from dba_agent.model.schema import DatabaseDesign
 from dba_agent.schemas import DBMSChoice, InterviewState, Requirement, SystemSummary
 
 SESSION_FILE = "session.json"
@@ -50,7 +51,8 @@ class Session(BaseModel):
     requirements: list[Requirement] = Field(default_factory=list)
     # Stage 3
     dbms_choice: DBMSChoice | None = None
-    # Later stages add their fields here (with defaults, so older session files still load).
+    # Stage 4
+    design: DatabaseDesign | None = None
 
 
 class SessionNotFound(Exception):

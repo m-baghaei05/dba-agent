@@ -218,3 +218,22 @@ class DesignModel(BaseModel):
         if dupes:
             raise ValueError(f"Duplicate table names: {dupes}")
         return self
+
+
+class DesignNote(BaseModel):
+    text: str = Field(min_length=1)
+    requirement_ids: list[str] = Field(default_factory=list)
+
+
+class NormalizationAnalysis(BaseModel):
+    table: str
+    functional_dependencies: list[str] = Field(min_length=1)
+    normal_form: str = Field(min_length=1)
+    explanation: str = Field(min_length=1)
+    denormalization_reason: str | None = None
+
+
+class DatabaseDesign(DesignModel):
+    normalization: list[NormalizationAnalysis]
+    assumptions: list[DesignNote]
+    ambiguities: list[DesignNote]
