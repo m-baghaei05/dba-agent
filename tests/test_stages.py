@@ -118,7 +118,7 @@ def test_interview_resumes_mid_round(make_ctx):
 
 
 # ---------------------------------------------------------------- orchestrator
-def test_orchestrator_runs_until_unimplemented_stage(make_ctx):
+def test_orchestrator_revises_design_and_waits_for_approval(make_ctx):
     design = {
         "tables": [{
             "name": "appointment", "description": "Booked visit",
@@ -136,21 +136,25 @@ def test_orchestrator_runs_until_unimplemented_stage(make_ctx):
         "ambiguities": [],
     }
     invalid = {**design, "normalization": []}
+    revised = {**design, "tables": [{**design["tables"][0], "description": "Scheduled visit"}]}
     llm = [summary_json(), initial_json(), followup_json(True, 1), followup_json(True, 0),
-           requirements_json(), dbms_json(), json.dumps(invalid), json.dumps(design)]
-    ctx, _ = make_ctx(llm, [""] + ["a"] * (N_INITIAL + 1) + [""])
+           requirements_json(), dbms_json(), json.dumps(invalid), json.dumps(design),
+           json.dumps(revised)]
+    ctx, _ = make_ctx(llm, [""] + ["a"] * (N_INITIAL + 1) + ["", "Call it a scheduled visit.", ""])
     s = ctx.store.create("A dental clinic.")
     orchestrator.run(ctx, s)
 
     reloaded = ctx.store.load(s.id)
-    assert reloaded.stage == Stage.REVISION
+    assert reloaded.stage == Stage.SQL
+    assert reloaded.revision_feedback == ""
+    assert reloaded.design.tables[0].description == "Scheduled visit"
     assert reloaded.design.tables[0].name == "appointment"
     assert "erDiagram" in (ctx.store.dir(s.id) / "conceptual-model.md").read_text()
     assert "flowchart LR" in (ctx.store.dir(s.id) / "logical-schema.md").read_text()
     assert "3NF" in (ctx.store.dir(s.id) / "normalization.md").read_text()
     assert "R-07" in (ctx.store.dir(s.id) / "assumptions.md").read_text()
     assert reloaded.dbms_choice.chosen.value == "postgresql"
-    assert "not implemented yet" in ctx.io.output[-1]
+    assert "Stage 'sql' is not implemented yet" in ctx.io.output[-1]
     assert {"summary.md", "requirements.md", "dbms-choice.md", "session.json"} <= {
         p.name for p in ctx.store.dir(s.id).iterdir()}
     json.loads((ctx.store.dir(s.id) / "session.json").read_text())  # valid JSON on disk

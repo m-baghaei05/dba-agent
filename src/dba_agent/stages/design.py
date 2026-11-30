@@ -27,7 +27,11 @@ def run(ctx: StageContext, session: Session) -> None:
             check=lambda candidate: validate_design(candidate, session.requirements),
         )
         ctx.save(session)
-    for name, content in render_design(session.design, dbms).items():
+    write_documents(ctx, session, render_design(session.design, dbms))
+    session.stage = Stage.REVISION
+
+
+def write_documents(ctx: StageContext, session: Session, documents: dict[str, str]) -> None:
+    for name, content in documents.items():
         path = ctx.store.write_file(session, name, content)
         ctx.io.info(f"Saved {path}")
-    session.stage = Stage.REVISION
