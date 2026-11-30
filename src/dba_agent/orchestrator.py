@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from dba_agent.stages import dbms, intake, interview
+from dba_agent.stages import dbms, design, intake, interview
 from dba_agent.stages.context import StageContext
 from dba_agent.state import Session, Stage
 
@@ -21,7 +21,7 @@ HANDLERS: dict[Stage, Handler] = {
     Stage.INTAKE: intake.run,
     Stage.INTERVIEW: interview.run,
     Stage.DBMS: dbms.run,
-    # Stage.DESIGN, Stage.REVISION, Stage.SQL: added on Days 4–6
+    Stage.DESIGN: design.run,
 }
 
 
