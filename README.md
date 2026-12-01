@@ -17,8 +17,11 @@ Database Lab · Shiraz University · Fall 2026
 4. **Design.** Generate the conceptual model, logical schema, normalization analysis,
    and assumptions.
 5. **Review.** Read the design documents and press Enter to approve them or describe
-   changes. The agent regenerates the documents after each revision. Approval saves
-   the session at `sql`, where SQL generation will run once implemented.
+   changes. The agent regenerates the documents after each revision.
+6. **SQL generation.** The agent compiles the approved design into `schema.sql`
+   for the selected DBMS and generates fictional sample rows for `seed.sql`.
+   It checks row types, keys, and foreign-key dependencies before writing the files.
+   For SQLite it also executes both scripts in a temporary in-memory database.
 
 ## Installation
 
@@ -72,6 +75,8 @@ output/<session_id>/
   logical-schema.md  Stage 4: tables, keys, and relationships
   normalization.md   Stage 4: functional dependencies and normal forms
   assumptions.md     Stage 4: assumptions and ambiguities
+  schema.sql         Stage 6: tables, constraints, and indexes
+  seed.sql           Stage 6: sample rows in foreign-key order
 ```
 
 ## Example run
@@ -80,7 +85,9 @@ For the PawCare scenario in `examples/test-scenario.md`, start `dba new` and pas
 the initial brief from Part A, followed by `/end` on its own line. Use Part B to
 answer the interview questions. After accepting the DBMS recommendation, review
 the generated design. Once you approve it, run `dba status` to confirm the session
-reached `sql`.
+reached `done`. Apply `schema.sql` to an empty database using the selected DBMS,
+then apply `seed.sql` to the same database. Sessions previously paused at `sql`
+can continue with `dba resume SESSION_ID`.
 
 ## Project structure
 

@@ -7,8 +7,8 @@ from dba_agent.model.schema import Column, DatabaseDesign, LogicalType
 from dba_agent.schemas import DBMS, DBMS_NAMES
 
 DIALECTS = {
-    DBMS.POSTGRESQL: postgresql.dialect(),
-    DBMS.MYSQL: mysql.dialect(),
+    DBMS.POSTGRESQL: postgresql.dialect(paramstyle="named"),
+    DBMS.MYSQL: mysql.dialect(paramstyle="named"),
     DBMS.SQLITE: sqlite.dialect(),
     DBMS.SQLSERVER: mssql.dialect(),
 }
@@ -27,13 +27,19 @@ FENCE = chr(96) * 3
 
 
 def column_type(column: Column, dbms: DBMS) -> str:
+    return sqlalchemy_type(column, dbms).compile(dialect=DIALECTS[dbms])
+
+
+def sqlalchemy_type(column: Column, dbms: DBMS) -> types.TypeEngine:
+    if dbms == DBMS.SQLITE and column.auto_increment:
+        return types.Integer()
     if column.type == LogicalType.STRING:
         sql_type = types.String(column.length).with_variant(mssql.NVARCHAR(column.length), "mssql")
     elif column.type == LogicalType.DECIMAL:
         sql_type = types.Numeric(column.precision, column.scale)
     else:
         sql_type = TYPES[column.type]
-    return sql_type.compile(dialect=DIALECTS[dbms])
+    return sql_type
 
 
 def render_design(design: DatabaseDesign, dbms: DBMS) -> dict[str, str]:

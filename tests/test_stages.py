@@ -139,13 +139,14 @@ def test_orchestrator_revises_design_and_waits_for_approval(make_ctx):
     revised = {**design, "tables": [{**design["tables"][0], "description": "Scheduled visit"}]}
     llm = [summary_json(), initial_json(), followup_json(True, 1), followup_json(True, 0),
            requirements_json(), dbms_json(), json.dumps(invalid), json.dumps(design),
-           json.dumps(revised)]
+           json.dumps(revised), '{"tables": {"appointment": []}}',
+           '{"tables": {"appointment": [{"id": 1}]}}']
     ctx, _ = make_ctx(llm, [""] + ["a"] * (N_INITIAL + 1) + ["", "Call it a scheduled visit.", ""])
     s = ctx.store.create("A dental clinic.")
     orchestrator.run(ctx, s)
 
     reloaded = ctx.store.load(s.id)
-    assert reloaded.stage == Stage.SQL
+    assert reloaded.stage == Stage.DONE
     assert reloaded.revision_feedback == ""
     assert reloaded.design.tables[0].description == "Scheduled visit"
     assert reloaded.design.tables[0].name == "appointment"
@@ -154,7 +155,12 @@ def test_orchestrator_revises_design_and_waits_for_approval(make_ctx):
     assert "3NF" in (ctx.store.dir(s.id) / "normalization.md").read_text()
     assert "R-07" in (ctx.store.dir(s.id) / "assumptions.md").read_text()
     assert reloaded.dbms_choice.chosen.value == "postgresql"
-    assert "Stage 'sql' is not implemented yet" in ctx.io.output[-1]
+    assert "is complete" in ctx.io.output[-1]
+    seed_call = ctx.llm.logger.records[-1]
+    assert seed_call["stage"] == "seed" and seed_call["num_attempts"] == 2
+    assert "at least one sample row" in seed_call["attempts"][0]["error"]
+    assert "CREATE TABLE appointment" in (ctx.store.dir(s.id) / "schema.sql").read_text()
+    assert "INSERT INTO appointment (id) VALUES (1)" in (ctx.store.dir(s.id) / "seed.sql").read_text()
     assert {"summary.md", "requirements.md", "dbms-choice.md", "session.json"} <= {
         p.name for p in ctx.store.dir(s.id).iterdir()}
     json.loads((ctx.store.dir(s.id) / "session.json").read_text())  # valid JSON on disk
