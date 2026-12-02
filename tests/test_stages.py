@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from conftest import dbms_json, followup_json, initial_json, requirements_json, summary_json
 
 from dba_agent import orchestrator
@@ -118,7 +120,8 @@ def test_interview_resumes_mid_round(make_ctx):
 
 
 # ---------------------------------------------------------------- orchestrator
-def test_orchestrator_revises_design_and_waits_for_approval(make_ctx):
+@pytest.mark.parametrize("switch_dbms", [False, True])
+def test_orchestrator_revises_design_and_waits_for_approval(make_ctx, switch_dbms):
     design = {
         "tables": [{
             "name": "appointment", "description": "Booked visit",
@@ -137,11 +140,22 @@ def test_orchestrator_revises_design_and_waits_for_approval(make_ctx):
     }
     invalid = {**design, "normalization": []}
     revised = {**design, "tables": [{**design["tables"][0], "description": "Scheduled visit"}]}
+    feedback = "Call it a scheduled visit."
+    decisions = []
+    expected_dbms = "postgresql"
+    if switch_dbms:
+        expected_dbms = "sqlite"
+        feedback += " Switch to SQLite for offline deployment."
+        revised["requested_dbms"] = expected_dbms
+        choice = json.loads(dbms_json(chosen=expected_dbms))
+        for criterion in choice["criteria"]:
+            criterion["scores"][expected_dbms] = 5
+        decisions = [dbms_json(), json.dumps(choice)]
     llm = [summary_json(), initial_json(), followup_json(True, 1), followup_json(True, 0),
            requirements_json(), dbms_json(), json.dumps(invalid), json.dumps(design),
-           json.dumps(revised), '{"tables": {"appointment": []}}',
+           json.dumps(revised), *decisions, '{"tables": {"appointment": []}}',
            '{"tables": {"appointment": [{"id": 1}]}}']
-    ctx, _ = make_ctx(llm, [""] + ["a"] * (N_INITIAL + 1) + ["", "Call it a scheduled visit.", ""])
+    ctx, _ = make_ctx(llm, [""] + ["a"] * (N_INITIAL + 1) + ["", feedback, ""])
     s = ctx.store.create("A dental clinic.")
     orchestrator.run(ctx, s)
 
@@ -154,7 +168,11 @@ def test_orchestrator_revises_design_and_waits_for_approval(make_ctx):
     assert "flowchart LR" in (ctx.store.dir(s.id) / "logical-schema.md").read_text()
     assert "3NF" in (ctx.store.dir(s.id) / "normalization.md").read_text()
     assert "R-07" in (ctx.store.dir(s.id) / "assumptions.md").read_text()
-    assert reloaded.dbms_choice.chosen.value == "postgresql"
+    assert reloaded.dbms_choice.chosen.value == expected_dbms
+    changelog = (ctx.store.dir(s.id) / "changelog.md").read_text(encoding="utf-8")
+    assert feedback in changelog and "Scheduled visit" in changelog
+    assert "logical-schema.md" in reloaded.revision_history[0].changes
+    assert ("dbms-choice.md" in reloaded.revision_history[0].changes) == switch_dbms
     assert "is complete" in ctx.io.output[-1]
     seed_call = ctx.llm.logger.records[-1]
     assert seed_call["stage"] == "seed" and seed_call["num_attempts"] == 2

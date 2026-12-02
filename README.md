@@ -17,7 +17,9 @@ Database Lab · Shiraz University · Fall 2026
 4. **Design.** Generate the conceptual model, logical schema, normalization analysis,
    and assumptions.
 5. **Review.** Read the design documents and press Enter to approve them or describe
-   changes. The agent regenerates the documents after each revision.
+   changes. The agent regenerates the documents and records the feedback and file diffs
+   in `changelog.md`. To change engines, include an explicit request in the feedback
+   (for example, “Switch to SQLite for offline deployment”).
 6. **SQL generation.** The agent compiles the approved design into `schema.sql`
    for the selected DBMS and generates fictional sample rows for `seed.sql`.
    It checks row types, keys, and foreign-key dependencies before writing the files.
@@ -75,6 +77,7 @@ output/<session_id>/
   logical-schema.md  Stage 4: tables, keys, and relationships
   normalization.md   Stage 4: functional dependencies and normal forms
   assumptions.md     Stage 4: assumptions and ambiguities
+  changelog.md       Stage 5: feedback and file diffs, after the first revision
   schema.sql         Stage 6: tables, constraints, and indexes
   seed.sql           Stage 6: sample rows in foreign-key order
 ```
@@ -88,6 +91,10 @@ the generated design. Once you approve it, run `dba status` to confirm the sessi
 reached `done`. Apply `schema.sql` to an empty database using the selected DBMS,
 then apply `seed.sql` to the same database. Sessions previously paused at `sql`
 can continue with `dba resume SESSION_ID`.
+
+See the [project report](docs/project-report.md) for the design rationale and
+verification steps, and the [design critique](docs/design-critique.md) for flaws found
+during development and how they were addressed.
 
 ## Project structure
 

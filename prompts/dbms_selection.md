@@ -20,6 +20,11 @@ Candidates: **postgresql** (PostgreSQL), **mysql** (MySQL / MariaDB), **sqlite**
 Reconsider the decision in light of this feedback. If the feedback reveals a new requirement or
 constraint, reflect it in the criteria, weights and scores; do not just change the answer.
 {% endif %}
+{% if requested %}
+
+The user requires **{{ requested }}** for deployment. Include that constraint as a criterion
+when evaluating the candidates, and explain the required engine's trade-offs for this system.
+{% endif %}
 
 ## What to produce
 1. **criteria**: 4 to 10 criteria that genuinely matter for THIS system, derived from the

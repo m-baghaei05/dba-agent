@@ -36,6 +36,11 @@ def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
+class RevisionEntry(BaseModel):
+    feedback: str
+    changes: dict[str, str]
+
+
 class Session(BaseModel):
     id: str
     created_at: str = Field(default_factory=_now)
@@ -55,6 +60,7 @@ class Session(BaseModel):
     design: DatabaseDesign | None = None
     # Stage 5
     revision_feedback: str = ""
+    revision_history: list[RevisionEntry] = Field(default_factory=list)
 
 
 class SessionNotFound(Exception):
