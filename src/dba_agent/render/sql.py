@@ -10,11 +10,12 @@ from graphlib import CycleError, TopologicalSorter
 from uuid import UUID
 
 import sqlalchemy as sa
+from sqlalchemy.exc import SQLAlchemyError
 from pydantic import BaseModel, Field, JsonValue
 from sqlalchemy.schema import AddConstraint, CreateIndex, CreateTable, sort_tables_and_constraints
 
 from dba_agent.llm.structured import OutputError
-from dba_agent.model.schema import Column, DatabaseDesign, LogicalType
+from dba_agent.model.schema import Column, DesignModel, LogicalType
 from dba_agent.render.design import DIALECTS, sqlalchemy_type
 from dba_agent.schemas import DBMS
 
@@ -128,7 +129,7 @@ def _check_expression(name: str, expression: str) -> str:
     return expression
 
 
-def render_schema(design: DatabaseDesign, dbms: DBMS) -> str:
+def render_schema(design: DesignModel, dbms: DBMS) -> str:
     metadata = sa.MetaData(naming_convention={"ix": "ix_%(table_name)s_%(column_0N_name)s"})
     dialect = DIALECTS[dbms]
     quote = dialect.identifier_preparer.quote
@@ -180,7 +181,17 @@ def render_schema(design: DatabaseDesign, dbms: DBMS) -> str:
     return ";\n\n".join(statements) + ";\n"
 
 
-def render_seed(design: DatabaseDesign, dbms: DBMS, seed: SeedData) -> str:
+def checked_schema(design: DesignModel, dbms: DBMS, *, execute_sqlite: bool = True) -> str:
+    try:
+        schema = render_schema(design, dbms)
+        if dbms == DBMS.SQLITE and execute_sqlite:
+            verify_sqlite(schema)
+    except (SQLAlchemyError, ValueError, ArithmeticError, TypeError) as error:
+        raise OutputError(str(error)) from error
+    return schema
+
+
+def render_seed(design: DesignModel, dbms: DBMS, seed: SeedData) -> str:
     expected = {table.name for table in design.tables}
     if seed.tables.keys() != expected:
         raise OutputError(f"Missing tables: {sorted(expected - seed.tables.keys())}. "

@@ -17,7 +17,7 @@ from typing import Callable, Sequence, TypeVar
 from pydantic import BaseModel
 
 from dba_agent.config import AppConfig
-from dba_agent.llm.backends import BackendError, ChatBackend, Message, OpenAICompatibleBackend
+from dba_agent.llm.backends import BackendError, ChatBackend, EmptyResponseError, Message, OpenAICompatibleBackend
 from dba_agent.llm.call_log import CallLogger
 from dba_agent.llm.structured import OutputError, parse_model, schema_instructions
 
@@ -67,6 +67,9 @@ class LLMService:
             try:
                 text = self._attempt(record, convo, json_mode=self.json_mode,
                                      max_tokens=max_tokens or self.max_tokens)
+            except EmptyResponseError as e:
+                last_error = str(e)
+                continue
             except BackendError as e:
                 self._finish(record, success=False, error=str(e))
                 raise LLMError(f"[{stage}] LLM call failed: {e}") from e
@@ -108,7 +111,7 @@ class LLMService:
         finally:
             entry["latency_ms"] = round((time.perf_counter() - started) * 1000)
         entry["output"] = text
-        if n > 1:  # log the feedback messages added since the first attempt
+        if len(messages) > len(record["input"]):
             entry["feedback"] = messages[-1]["content"]
         return text
 
@@ -134,7 +137,7 @@ def build_llm_service(cfg: AppConfig, log_path: str | Path | None) -> LLMService
     p = cfg.provider
     backend = OpenAICompatibleBackend(
         base_url=p.base_url, api_key=p.api_key(), model=p.model,
-        timeout=cfg.llm.timeout_seconds,
+        timeout=cfg.llm.timeout_seconds, reasoning_effort=p.reasoning_effort,
     )
     return LLMService(
         backend, CallLogger(log_path),

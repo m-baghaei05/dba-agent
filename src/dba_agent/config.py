@@ -29,6 +29,7 @@ class ProviderProfile(BaseModel):
     model: str
     api_key_env: str | None = None  # None = no key needed (e.g. local Ollama)
     json_mode: bool = False         # send response_format=json_object (only if the provider supports it)
+    reasoning_effort: str | None = None
 
     def api_key(self) -> str:
         """Return the API key from the environment, or fail with a clear message."""
@@ -53,6 +54,8 @@ class LLMSettings(BaseModel):
 class WorkflowSettings(BaseModel):
     interview_min_followup_rounds: int = Field(1, ge=1)
     interview_max_rounds: int = Field(4, ge=2)
+    requirements_max_tokens: int | None = Field(None, ge=16)
+    design_plan_max_tokens: int | None = Field(None, ge=16)
     sql_max_repair_attempts: int = Field(3, ge=1)
 
 

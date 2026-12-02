@@ -13,9 +13,9 @@ from datetime import datetime
 from enum import Enum
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, JsonValue
 
-from dba_agent.model.schema import DatabaseDesign
+from dba_agent.model.schema import DatabaseDesign, DesignProgress
 from dba_agent.schemas import DBMSChoice, InterviewState, Requirement, SystemSummary
 
 SESSION_FILE = "session.json"
@@ -54,13 +54,18 @@ class Session(BaseModel):
     interview: InterviewState = Field(default_factory=InterviewState)
     requirements_overview: str = ""
     requirements: list[Requirement] = Field(default_factory=list)
+    requirements_feedback: str = ""
     # Stage 3
     dbms_choice: DBMSChoice | None = None
     # Stage 4
     design: DatabaseDesign | None = None
+    design_progress: DesignProgress | None = None
     # Stage 5
     revision_feedback: str = ""
     revision_history: list[RevisionEntry] = Field(default_factory=list)
+
+    # Stage 6
+    seed_rows: dict[str, list[dict[str, JsonValue]]] = Field(default_factory=dict)
 
 
 class SessionNotFound(Exception):

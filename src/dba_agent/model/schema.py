@@ -147,6 +147,21 @@ class Table(BaseModel):
     def column(self, name: str) -> Column | None:
         return next((c for c in self.columns if c.name == name), None)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _primary_key_defaults(cls, value: object) -> object:
+        if not isinstance(value, dict):
+            return value
+        primary_key = value.get("primary_key")
+        columns = value.get("columns")
+        if not isinstance(primary_key, list) or not isinstance(columns, list):
+            return value
+        return {**value, "columns": [
+            {"nullable": False, **column}
+            if isinstance(column, dict) and column.get("name") in primary_key else column
+            for column in columns
+        ]}
+
     @model_validator(mode="after")
     def _local_consistency(self) -> "Table":
         names = [c.name for c in self.columns]
@@ -192,7 +207,7 @@ class Relationship(BaseModel):
     entity_b: str
     a_per_b: End
     b_per_a: End
-    implemented_by: str = Field(description="Table holding the foreign key, or the junction table for M:N")
+    implemented_by: str = Field(description="Endpoint holding the foreign key, or a link table with keys to both endpoints")
     requirement_ids: list[str] = Field(default_factory=list)
 
     @property
@@ -217,6 +232,15 @@ class DesignModel(BaseModel):
         dupes = sorted({n for n in names if names.count(n) > 1})
         if dupes:
             raise ValueError(f"Duplicate table names: {dupes}")
+        tables = {table.name: table for table in self.tables}
+        for relation in self.relationships:
+            table = tables.get(relation.implemented_by)
+            ends = {relation.entity_a, relation.entity_b}
+            if (relation.kind == "M:N" and table is not None and table.name not in ends
+                    and "kind" not in table.model_fields_set
+                    and ends <= {key.ref_table for key in table.foreign_keys}):
+                tables[table.name] = table.model_copy(update={"kind": "junction"})
+        self.tables = list(tables.values())
         return self
 
 
@@ -237,3 +261,15 @@ class DatabaseDesign(DesignModel):
     normalization: list[NormalizationAnalysis]
     assumptions: list[DesignNote]
     ambiguities: list[DesignNote]
+
+
+class DesignAnalysis(BaseModel):
+    normalization: list[NormalizationAnalysis]
+    assumptions: list[DesignNote] = Field(default_factory=list)
+    ambiguities: list[DesignNote] = Field(default_factory=list)
+
+
+class DesignProgress(BaseModel):
+    plan: DesignModel
+    batches: list[DesignModel] = Field(default_factory=list)
+    analyses: list[DesignAnalysis] = Field(default_factory=list)

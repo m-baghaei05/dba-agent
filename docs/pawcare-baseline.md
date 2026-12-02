@@ -1,11 +1,11 @@
 # DBA Agent live validation
 
-Run date: 2026-12-02  
-Code: `485a67d` on `main`  
-Scenario: official **PawCare Veterinary Network**
-Scenario SHA-256: `8B4411ADD8B66ED0F0C652FF0697C84138B408949E43CA0409F1BB4B78B27CD8`  
-Session: `20261202-155821`  
-Provider and model: AvalAI / `deepseek-v4-flash`
+- Run date: 2026-12-02
+- Code: `485a67d` on `main`
+- Scenario: official **PawCare Veterinary Network**
+- Scenario SHA-256: `8B4411ADD8B66ED0F0C652FF0697C84138B408949E43CA0409F1BB4B78B27CD8`
+- Session: `20261202-155821`
+- Provider and model: AvalAI / `deepseek-v4-flash`
 
 **Outcome:** The provider passed the live ping. The official workflow stopped at Stage 4 (`design`) after six design responses failed validation across two test configurations. The saved session can be resumed.
 

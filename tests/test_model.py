@@ -6,6 +6,8 @@ import pytest
 from pydantic import ValidationError
 
 from dba_agent.model.schema import DesignModel, Relationship
+from dba_agent.model.validate import validate_structure
+from dba_agent.llm.structured import OutputError
 
 PATIENT = {
     "name": "patient", "description": "A clinic patient",
@@ -84,3 +86,44 @@ def test_model_json_schema_is_generated():
     # This is what LLMService appends to the prompt; it must build without errors.
     schema = DesignModel.model_json_schema()
     assert "Table" in schema["$defs"] and "LogicalType" in schema["$defs"]
+
+
+def test_one_to_one_link_table_requires_two_unique_keys():
+    first = {"name": "branch", "description": "Branch", "columns": [{"name": "id", "type": "integer"}],
+             "primary_key": ["id"]}
+    second = {**first, "name": "staff"}
+    link = {
+        "name": "branch_manager", "description": "Assigned branch manager", "primary_key": ["branch_id"],
+        "columns": [{"name": "branch_id", "type": "integer"},
+                    {"name": "staff_id", "type": "integer", "unique": True, "nullable": False}],
+        "foreign_keys": [{"columns": ["branch_id"], "ref_table": "branch", "ref_columns": ["id"]},
+                         {"columns": ["staff_id"], "ref_table": "staff", "ref_columns": ["id"]}],
+    }
+    relationship = {"name": "is managed by", "entity_a": "branch", "entity_b": "staff",
+                    "implemented_by": "branch_manager", "a_per_b": "zero_or_one", "b_per_a": "exactly_one"}
+    model = DesignModel(tables=[first, second, link], relationships=[relationship])
+    tables = {table.name: table for table in model.tables}
+    validate_structure(model, tables)
+    tables["branch_manager"].column("staff_id").unique = False
+    with pytest.raises(OutputError, match="make each foreign key unique"):
+        validate_structure(model, tables)
+
+
+def test_many_to_many_junction_kind_is_inferred_from_its_foreign_keys():
+    first = {"name": "owner", "description": "Owner", "columns": [{"name": "id", "type": "integer"}],
+             "primary_key": ["id"]}
+    second = {**first, "name": "pet"}
+    link = {
+        "name": "ownership", "description": "Pet ownership", "primary_key": ["owner_id", "pet_id"],
+        "columns": [{"name": "owner_id", "type": "integer"}, {"name": "pet_id", "type": "integer"}],
+        "foreign_keys": [{"columns": ["owner_id"], "ref_table": "owner", "ref_columns": ["id"]},
+                         {"columns": ["pet_id"], "ref_table": "pet", "ref_columns": ["id"]}],
+    }
+    model = DesignModel(
+        tables=[first, second, link], relationships=[
+            {"name": "owns", "entity_a": "owner", "entity_b": "pet", "implemented_by": "ownership",
+             "a_per_b": "one_or_more", "b_per_a": "zero_or_more"},
+        ],
+    )
+    assert model.table("ownership").kind == "junction"
+    validate_structure(model, {table.name: table for table in model.tables})

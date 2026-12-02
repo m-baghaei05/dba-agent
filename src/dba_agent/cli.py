@@ -42,6 +42,8 @@ def info(config: str = CONFIG_OPT) -> None:
     table.add_row("Base URL", p.base_url)
     table.add_row("Model", p.model)
     table.add_row("JSON mode", str(p.json_mode))
+    if p.reasoning_effort is not None:
+        table.add_row("Reasoning effort", p.reasoning_effort)
     if p.api_key_env:
         try:
             p.api_key()

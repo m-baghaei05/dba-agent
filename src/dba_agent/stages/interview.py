@@ -12,13 +12,24 @@ Who decides what
 
 from __future__ import annotations
 
+from pydantic import BaseModel, Field
+
+from dba_agent.llm.structured import OutputError
 from dba_agent.render.markdown import number_requirements, render_requirements
 from dba_agent.schemas import (CATEGORY_TITLES, QA, FollowUp, InitialQuestions, InterviewState,
-                               Question, RequiredFollowUp, RequirementsDraft)
+                               Question, RequiredFollowUp, Requirement, RequirementItem, RequirementsDraft)
+from dba_agent.stages.common import check_requirement_ids, format_requirements
 from dba_agent.stages.context import StageContext
 from dba_agent.state import Session, Stage
 
 SKIP_WORDS = {"skip", "-", "?", "idk", "don't know", "dont know"}
+
+
+class RequirementsCorrection(BaseModel):
+    updates: dict[str, RequirementItem] = Field(default_factory=dict)
+    additions: list[RequirementItem] = Field(default_factory=list)
+    removals: list[str] = Field(default_factory=list)
+    overview: str | None = None
 
 
 def run(ctx: StageContext, session: Session) -> None:
@@ -63,7 +74,7 @@ def run(ctx: StageContext, session: Session) -> None:
         ctx.save(session)
 
     ctx.io.info(f"[green]Interview finished.[/green] {iv.stop_reason}")
-    _write_requirements(ctx, session)
+    _review_requirements(ctx, session)
     session.stage = Stage.DBMS
 
 
@@ -109,13 +120,66 @@ def _finish(iv: InterviewState, reason: str) -> None:
     iv.stop_reason = reason
 
 
-def _write_requirements(ctx: StageContext, session: Session) -> None:
-    ctx.io.info("Writing requirements.md…")
-    draft = ctx.llm.generate_structured(
-        "requirements", ctx.prompts.messages("requirements.md", **_vars(session)), RequirementsDraft)
-    session.requirements_overview = draft.overview
-    session.requirements = number_requirements(draft.items)
-    doc = render_requirements(session.summary.system_name if session.summary else "System",
-                              draft.overview, session.requirements, session.interview.qa)
-    path = ctx.store.write_file(session, "requirements.md", doc)
-    ctx.io.info(f"[green]Saved[/green] {path}")
+def _review_requirements(ctx: StageContext, session: Session) -> None:
+    if not session.requirements:
+        ctx.io.info("Writing requirements.md…")
+        draft = ctx.llm.generate_structured(
+            "requirements", ctx.prompts.messages("requirements.md", **_vars(session)), RequirementsDraft,
+            max_tokens=ctx.workflow.requirements_max_tokens,
+        )
+        session.requirements_overview = draft.overview
+        session.requirements = number_requirements(draft.items)
+        ctx.save(session)
+
+    while True:
+        if session.requirements_feedback:
+            _apply_corrections(ctx, session)
+        doc = render_requirements(session.summary.system_name if session.summary else "System",
+                                  session.requirements_overview, session.requirements, session.interview.qa)
+        path = ctx.store.write_file(session, "requirements.md", doc)
+        ctx.io.info(f"[green]Saved[/green] {path}")
+        incomplete = [CATEGORY_TITLES[category] for category, status in session.interview.coverage.items()
+                      if status != "complete"]
+        if incomplete:
+            ctx.io.info("Interview coverage needs review in " + ", ".join(incomplete) + ".")
+        assumptions = [f"- **{req.id}** {req.text}" for req in session.requirements if req.source == "assumption"]
+        if assumptions:
+            ctx.io.show_markdown("## Assumptions to review\n\n" + "\n".join(assumptions))
+        feedback = ctx.io.ask("Press Enter to approve the requirements, or describe what should change.").strip()
+        if not feedback:
+            return
+        session.requirements_feedback = feedback
+        ctx.save(session)
+
+
+def _apply_corrections(ctx: StageContext, session: Session) -> None:
+    def check(correction: RequirementsCorrection) -> None:
+        removed = set(correction.removals)
+        check_requirement_ids([*correction.updates, *removed], session.requirements)
+        if removed & correction.updates.keys():
+            raise OutputError("A requirement may be updated or removed, but not both.")
+        categories = {correction.updates.get(req.id, req).category for req in session.requirements
+                      if req.id not in removed}
+        categories.update(item.category for item in correction.additions)
+        if len(categories) != len(CATEGORY_TITLES):
+            raise OutputError("Keep at least one requirement in each category.")
+        if not (correction.updates or correction.additions or removed or correction.overview):
+            raise OutputError("Return the requested correction to the requirements or overview.")
+
+    messages = ctx.prompts.messages(
+        "requirements_review.md", overview=session.requirements_overview,
+        requirements=format_requirements(session.requirements), feedback=session.requirements_feedback,
+    )
+    correction = ctx.llm.generate_structured("requirements", messages, RequirementsCorrection, check=check)
+    removed = set(correction.removals)
+    corrected = [Requirement(id=req.id, **correction.updates[req.id].model_dump())
+                 if req.id in correction.updates else req for req in session.requirements
+                 if req.id not in removed]
+    next_id = max(int(req.id.removeprefix("R-")) for req in session.requirements) + 1
+    corrected.extend(Requirement(id=f"R-{index:02d}", **item.model_dump())
+                     for index, item in enumerate(correction.additions, next_id))
+    session.requirements = corrected
+    if correction.overview is not None:
+        session.requirements_overview = correction.overview
+    session.requirements_feedback = ""
+    ctx.save(session)

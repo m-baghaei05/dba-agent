@@ -90,6 +90,15 @@ def test_api_failure_is_logged_and_raised():
     assert record["success"] is False and "429" in record["error"]
 
 
+def test_empty_structured_response_is_retried():
+    from dba_agent.llm.backends import EmptyResponseError
+
+    llm, backend = make_service([EmptyResponseError("Empty reply"), GOOD])
+    assert llm.generate_structured("requirements", MSGS, Entity).name == "Student"
+    assert backend.calls[0] == backend.calls[1]
+    assert llm.logger.records[-1]["attempts"][0]["error"] == "Empty reply"
+
+
 def test_generate_text_returns_raw_text():
     llm, _ = make_service(["## Assumptions\n- A student has one advisor."])
     text = llm.generate_text("assumptions", MSGS)

@@ -10,6 +10,7 @@ profiles:
     base_url: "https://api.avalai.ir/v1"        # verify in your AvalAI dashboard
     model: "deepseek-v4-flash"                           # pick an open model, e.g. a DeepSeek/Qwen/GLM ID
     api_key_env: AVALAI_API_KEY
+    reasoning_effort: low
 
   gapgpt:
     base_url: "https://api.gapgpt.app/v1"       # verify in your GapGPT dashboard
@@ -40,11 +41,14 @@ profiles:
 llm:
   temperature: 0.2          # low = more consistent, repeatable designs
   max_retries: 3            # attempts per call when output is invalid JSON / fails validation
-  timeout_seconds: 180
+  max_tokens: 12288         # response cap for table batches and other structured calls
+  timeout_seconds: 300
 
 workflow:
   interview_min_followup_rounds: 1   # spec: at least one follow-up round
   interview_max_rounds: 4            # hard stop so the interview always ends
+  requirements_max_tokens: 32768     # requirements can be longer than a design batch
+  design_plan_max_tokens: 24576      # the shared plan covers every table
   sql_max_repair_attempts: 3         # bonus validation loop cap
 
 paths:

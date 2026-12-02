@@ -9,21 +9,25 @@ Database Lab · Shiraz University · Fall 2026
 
 1. **Intake.** Review the structured summary of the brief and accept it or enter
    corrections. The accepted summary is saved to `summary.md`.
-2. **Interview.** Answer questions and follow-ups about the system. The agent saves
-   numbered requirements, assumptions, and the interview transcript to `requirements.md`.
+2. **Interview.** Answer questions and follow-ups about the system. Review the
+   assumptions and numbered draft in `requirements.md`. Press Enter to approve
+   or describe a correction, preferably with the requirement ID. Approval starts
+   the DBMS comparison. The requirements file also includes the interview transcript.
 3. **DBMS selection.** Review the recommendation and its rationale. Accept it or give
    feedback for reconsideration. The accepted decision is saved to `dbms-choice.md`.
 
 4. **Design.** Generate the conceptual model, logical schema, normalization analysis,
-   and assumptions.
+   and assumptions. Larger designs use a shared table-and-key plan and validated
+   batches. Resume continues from the last saved batch.
 5. **Review.** Read the design documents and press Enter to approve them or describe
-   changes. The agent regenerates the documents and records the feedback and file diffs
+   changes. The agent updates the affected parts, renders the documents, and records the feedback and file diffs
    in `changelog.md`. To change engines, include an explicit request in the feedback
    (for example, “Switch to SQLite for offline deployment”).
 6. **SQL generation.** The agent compiles the approved design into `schema.sql`
    for the selected DBMS and generates fictional sample rows for `seed.sql`.
    It checks row types, keys, and foreign-key dependencies before writing the files.
-   For SQLite it also executes both scripts in a temporary in-memory database.
+   Large acyclic schemas use resumable batches in foreign-key order. For SQLite
+   the agent also executes both scripts in a temporary in-memory database.
 
 ## Installation
 
@@ -42,6 +46,9 @@ pip install -e ".[dev]"
 1. Copy `.env.example` to `.env` and add the API key for your provider.
 2. Choose the provider/model in `config.yaml` (`active_profile`), or set `DBA_PROFILE`
    in `.env`. Every profile uses the OpenAI-compatible API, so switching needs no code changes.
+   Profiles that support `reasoning_effort` can use it to reserve more of the response
+   budget for the structured result. The requirements and design plan have their own
+   response limits under `workflow`.
 3. Check the setup:
 
 ```bash
@@ -93,8 +100,9 @@ then apply `seed.sql` to the same database. Sessions previously paused at `sql`
 can continue with `dba resume SESSION_ID`.
 
 See the [project report](docs/project-report.md) for the design rationale and
-verification steps, and the [design critique](docs/design-critique.md) for flaws found
-during development and how they were addressed.
+verification steps, the [PawCare release check](docs/pawcare-release-check.md)
+for the live PostgreSQL test, and the [design critique](docs/design-critique.md)
+for flaws found during development and how they were addressed.
 
 ## Project structure
 

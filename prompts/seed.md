@@ -6,8 +6,15 @@ System brief:
 Approved tables and logical types:
 {{ design }}
 
-Compiled schema:
+{% if schema %}Compiled schema:
 {{ schema }}
+{% endif %}
+{% if existing_rows is defined %}Previously generated parent rows:
+{{ existing_rows }}
+
+Use those existing rows to satisfy parent references. Return rows only for the
+requested tables. Refer only to supplied parent rows or rows in this response.
+{% endif %}
 
 Return objects in the `tables` mapping keyed by exact table name, with one or more
 row objects per table. Use exact column names and supply values for all columns,
